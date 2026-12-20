@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         TimerApp.isInForeground = true
+        AlarmSoundService.stop(this)   // otwarcie aplikacji wycisza dzwoniące timery
     }
 
     override fun onStop() {

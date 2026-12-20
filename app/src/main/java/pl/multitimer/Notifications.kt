@@ -8,8 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -17,42 +15,41 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 object Notifications {
-    // Dźwięk kanału nie da się zmieniać per powiadomienie, dlatego są dwa kanały.
-    private const val CHANNEL_SOUND = "timer_sound"
-    private const val CHANNEL_SILENT = "timer_silent"
-    private const val OLD_CHANNEL = "timer_alarms"   // z wersji 1.0
+    // Same powiadomienia są bezgłośne – dźwięk odtwarza AlarmSoundService strumieniem
+    // alarmu, bo dźwięk powiadomienia jest pomijany w trybie wibracji/ciszy.
+    // Ustawień kanału nie da się zmienić po utworzeniu, dlatego nowe identyfikatory.
+    private const val CHANNEL_ALERT = "timer_alert_v2"     // timer z dźwiękiem: wibracja
+    private const val CHANNEL_QUIET = "timer_quiet_v2"     // timer bez dźwięku: nic
+    const val CHANNEL_PLAYBACK = "alarm_playback"          // "Dzwoni: …" z przyciskiem Wycisz
+    private val OLD_CHANNELS = listOf("timer_alarms", "timer_sound", "timer_silent")
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.deleteNotificationChannel(OLD_CHANNEL)
+        OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
 
-        if (nm.getNotificationChannel(CHANNEL_SOUND) == null) {
-            val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_SOUND, "Timery – z dźwiękiem", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Upływ czasu timerów z włączonym dźwiękiem"
-                    setSound(
-                        sound,
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                    )
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 400, 200, 400)
-                },
-            )
-        }
-        if (nm.getNotificationChannel(CHANNEL_SILENT) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_SILENT, "Timery – bez dźwięku", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Upływ czasu timerów z wyłączonym dźwiękiem"
-                    setSound(null, null)
-                    enableVibration(false)
-                },
-            )
-        }
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ALERT, "Timery – z dźwiękiem", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Upływ czasu timerów z włączonym dźwiękiem"
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 400, 200, 400)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_QUIET, "Timery – bez dźwięku", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Upływ czasu timerów z wyłączonym dźwiękiem"
+                setSound(null, null)
+                enableVibration(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_PLAYBACK, "Odtwarzanie alarmu", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Widoczne, gdy gra dźwięk timera"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            },
+        )
     }
 
     fun messageText(t: TimerItem): String = when {
@@ -64,6 +61,8 @@ object Notifications {
 
     @SuppressLint("MissingPermission")
     fun showFired(ctx: Context, t: TimerItem) {
+        if (t.sound) AlarmSoundService.play(ctx, t.id)
+
         // Okienko: gdy aplikacja jest na ekranie albo ma zgodę na wyświetlanie nad innymi
         // aplikacjami, otwieramy je od razu. W pozostałych przypadkach robi to
         // powiadomienie pełnoekranowe (przy zablokowanym ekranie) lub baner.
@@ -84,7 +83,7 @@ object Notifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val builder = NotificationCompat.Builder(ctx, if (t.sound) CHANNEL_SOUND else CHANNEL_SILENT)
+        val builder = NotificationCompat.Builder(ctx, if (t.sound) CHANNEL_ALERT else CHANNEL_QUIET)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(t.displayName)
             .setContentText(messageText(t))
@@ -93,13 +92,21 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(tap)
-        if (!t.sound) builder.setSilent(true)
+        if (t.sound) {
+            val silence = AlarmSoundService.stopPendingIntent(ctx, t.id)
+            builder.addAction(0, "Wycisz", silence)
+                .setDeleteIntent(silence)   // odsunięcie powiadomienia też wycisza
+        } else {
+            builder.setSilent(true)
+        }
         if (t.popup) builder.setFullScreenIntent(tap, true)
 
         NotificationManagerCompat.from(ctx).notify(t.id.toInt(), builder.build())
     }
 
+    /** Usuwa powiadomienie timera i wycisza jego dźwięk. */
     fun cancel(ctx: Context, id: Long) {
+        AlarmSoundService.stop(ctx, id)
         NotificationManagerCompat.from(ctx).cancel(id.toInt())
     }
 }

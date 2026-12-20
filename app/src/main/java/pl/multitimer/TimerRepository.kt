@@ -103,6 +103,7 @@ object TimerRepository {
     }
 
     fun reset(id: Long) = update(id) { t ->
+        AlarmSoundService.stop(app, id)
         t.copy(
             state = TimerState.IDLE,
             remainingMs = t.intervalMs,

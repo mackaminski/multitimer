@@ -13,7 +13,7 @@ Aplikacja na Androida do prowadzenia kilku timerów jednocześnie.
 - **Dźwięk** i **okienko z wiadomością** po upływie czasu. Każdą z tych opcji włączasz i wyłączasz osobno dla każdego timera, prosto z karty (ikony głośnika i dymku) albo w oknie edycji. Do okienka możesz wpisać własną wiadomość.
   - Gdy aplikacja jest otwarta albo ekran jest zablokowany, pojawia się okienko. Timer wielorazowy ma w nim też przycisk „Zatrzymaj timer”.
   - Gdy używasz innej aplikacji, Android pokazuje wiadomość jako baner na górze ekranu. Jeśli zezwolisz na „wyświetlanie nad innymi aplikacjami”, zamiast banera zawsze pojawi się okienko.
-  - Zamknięcie okienka wycisza dźwięk.
+  - Dźwięk gra na kanale **alarmu** (jak w aplikacji Zegar), więc słychać go także w trybie wibracji lub ciszy. Jego głośność ustawiasz suwakiem „Alarm” w głośności telefonu. Gra w pętli do 30 s. Wyciszają go: zamknięcie okienka, przycisk „Wycisz”, odsunięcie powiadomienia albo otwarcie aplikacji.
 - Odliczanie działa **w tle i przy zamkniętej aplikacji**: zajmuje się tym `AlarmManager.setAlarmClock`, który działa też w trybie Doze. Po upływie czasu przychodzi powiadomienie z dźwiękiem alarmu i wibracją.
 - Timery przetrwają restart telefonu, bo alarmy są ustawiane ponownie po uruchomieniu systemu.
 
@@ -38,6 +38,7 @@ Gdy wypchniesz tag zaczynający się od `v` (np. `git tag v1.0 && git push --tag
 - `USE_EXACT_ALARM` (Android 13+) / `SCHEDULE_EXACT_ALARM` (Android 12): potrzebne do punktualnych alarmów. Jeśli na Androidzie 12 zgoda jest wyłączona, aplikacja pokaże baner z przyciskiem „Zezwól”.
 - `RECEIVE_BOOT_COMPLETED`: przywraca timery po restarcie telefonu.
 - `USE_FULL_SCREEN_INTENT`: okienko z wiadomością na zablokowanym ekranie. Jeśli na Androidzie 14+ ta zgoda jest wyłączona, aplikacja pokaże baner z przyciskiem „Zezwól”.
+- `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`: odtwarzanie dźwięku alarmu przy zamkniętej aplikacji i zgaszonym ekranie.
 - `SYSTEM_ALERT_WINDOW` (opcjonalne, włączasz w ustawieniach): okienko także wtedy, gdy używasz innej aplikacji.
 
 Uruchomione timery korzystają z mechanizmu „alarmu budzika”, dlatego w pasku stanu może być widoczna ikona budzika.
@@ -51,6 +52,7 @@ app/src/main/java/pl/multitimer/
 ├── AlarmScheduler.kt    ustawianie i kasowanie alarmów
 ├── Receivers.kt         TimerReceiver (upływ czasu) i BootReceiver (po restarcie)
 ├── Notifications.kt     kanały (z dźwiękiem / bez) i powiadomienia
+├── AlarmSoundService.kt dźwięk alarmu (strumień ALARM, gra też w trybie wibracji)
 ├── AlertActivity.kt     okienko z wiadomością (także na zablokowanym ekranie)
 ├── AppIcons.kt          kilka dodatkowych ikon Material
 ├── TimerApp.kt          inicjalizacja
