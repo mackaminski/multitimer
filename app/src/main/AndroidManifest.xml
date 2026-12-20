@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Okienko z wiadomością na zablokowanym ekranie -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Opcjonalnie: okienko nad innymi aplikacjami (użytkownik włącza w ustawieniach) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Dokładne alarmy: Android 13+ (aplikacja typu timer/budzik) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Dokładne alarmy: Android 12 / 12L -->
@@ -14,7 +18,8 @@
     <application
         android:name=".TimerApp"
         android:allowBackup="true"
-        android:icon="@android:drawable/ic_lock_idle_alarm"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:theme="@style/Theme.MultiTimer">
 
@@ -27,6 +32,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".AlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity="pl.multitimer.alert"
+            android:theme="@style/Theme.MultiTimer.Alert"
+            android:turnScreenOn="true" />
 
         <receiver
             android:name=".TimerReceiver"

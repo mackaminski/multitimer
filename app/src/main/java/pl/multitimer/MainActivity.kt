@@ -36,6 +36,16 @@ class MainActivity : ComponentActivity() {
 
         setContent { AppTheme { TimersScreen() } }
     }
+
+    override fun onStart() {
+        super.onStart()
+        TimerApp.isInForeground = true
+    }
+
+    override fun onStop() {
+        TimerApp.isInForeground = false
+        super.onStop()
+    }
 }
 
 @Composable

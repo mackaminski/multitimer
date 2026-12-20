@@ -1,9 +1,11 @@
 package pl.multitimer
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -29,19 +31,17 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -87,6 +88,10 @@ fun TimersScreen() {
     var deleting by remember { mutableStateOf<TimerItem?>(null) }
     val ctx = LocalContext.current
 
+    val needsExactAlarm = Build.VERSION.SDK_INT >= 31 && !AlarmScheduler.canScheduleExact(ctx)
+    val needsFullScreen = Build.VERSION.SDK_INT >= 34 && timers.any { it.popup } &&
+        !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("Timery") }) },
         floatingActionButton = {
@@ -98,10 +103,18 @@ fun TimersScreen() {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (!AlarmScheduler.canScheduleExact(ctx) && Build.VERSION.SDK_INT >= 31) {
-                ExactAlarmBanner {
+            if (needsExactAlarm) {
+                WarningBanner("Bez zgody na dokładne alarmy timery mogą się spóźniać o kilka minut.") {
                     ctx.startActivity(
                         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(Uri.parse("package:${ctx.packageName}")),
+                    )
+                }
+            }
+            if (needsFullScreen) {
+                WarningBanner("Aby okienko z wiadomością pojawiało się na zablokowanym ekranie, zezwól na powiadomienia pełnoekranowe.") {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
                             .setData(Uri.parse("package:${ctx.packageName}")),
                     )
                 }
@@ -116,8 +129,8 @@ fun TimersScreen() {
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(timers, key = { it.id }) { t ->
                         TimerCard(
@@ -126,6 +139,8 @@ fun TimersScreen() {
                             onStart = { TimerRepository.start(t.id) },
                             onPause = { TimerRepository.pause(t.id) },
                             onReset = { TimerRepository.reset(t.id) },
+                            onSound = { TimerRepository.setSound(t.id, it) },
+                            onPopup = { TimerRepository.setPopup(t.id, it) },
                             onEdit = { editing = t },
                             onDelete = { deleting = t },
                         )
@@ -140,7 +155,7 @@ fun TimersScreen() {
             initial = null,
             onDismiss = { adding = false },
             onSave = { r ->
-                TimerRepository.add(r.name, r.intervalMs, r.repeating, r.startNow)
+                TimerRepository.add(r.settings, r.startNow)
                 adding = false
             },
         )
@@ -150,13 +165,13 @@ fun TimersScreen() {
         // bierzemy aktualną wersję (mogła się zmienić w tle)
         val current = timers.find { it.id == original.id }
         if (current == null) {
-            editing = null
+            LaunchedEffect(original.id) { editing = null }
         } else {
             TimerDialog(
                 initial = current,
                 onDismiss = { editing = null },
                 onSave = { r ->
-                    TimerRepository.edit(current.id, r.name, r.intervalMs, r.repeating, r.applyNow)
+                    TimerRepository.edit(current.id, r.settings, r.applyNow)
                     editing = null
                 },
             )
@@ -177,17 +192,14 @@ fun TimersScreen() {
 }
 
 @Composable
-private fun ExactAlarmBanner(onClick: () -> Unit) {
+private fun WarningBanner(text: String, onAllow: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                "Bez zgody na dokładne alarmy timery mogą się spóźniać o kilka minut.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            TextButton(onClick = onClick) { Text("Zezwól") }
+        Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAllow) { Text("Zezwól") }
         }
     }
 }
@@ -199,6 +211,8 @@ private fun TimerCard(
     onStart: () -> Unit,
     onPause: () -> Unit,
     onReset: () -> Unit,
+    onSound: (Boolean) -> Unit,
+    onPopup: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -207,72 +221,116 @@ private fun TimerCard(
     else (1f - remaining.toFloat() / t.intervalMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 
     val subtitle = buildString {
-        append(if (t.repeating) "Co ${formatDuration(t.intervalMs)}" else "Jednorazowy · ${formatDuration(t.intervalMs)}")
-        if (t.repeating && t.firedCount > 0) append(" · powtórzeń: ${t.firedCount}")
-        t.pendingIntervalMs?.let { append(" · od następnego cyklu: ${formatDuration(it)}") }
+        append(if (t.repeating) "co ${formatDuration(t.intervalMs)}" else "jednorazowy")
+        if (t.repeating && t.firedCount > 0) append(" · ×${t.firedCount}")
+        t.pendingIntervalMs?.let { append(" · potem ${formatDuration(it)}") }
         when (t.state) {
             TimerState.PAUSED -> append(" · pauza")
-            TimerState.FINISHED -> append(" · zakończony")
+            TimerState.FINISHED -> append(" · koniec")
             else -> {}
         }
     }
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
 
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)) {
+            // Nazwa + czas w jednym wierszu
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        t.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (t.repeating) {
+                            Icon(AppIcons.Repeat, null, Modifier.size(14.dp), tint = dim)
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            t.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1)
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edytuj") }
-                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Usuń") }
+                Text(
+                    formatDuration(remaining),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    color = when (t.state) {
+                        TimerState.FINISHED -> MaterialTheme.colorScheme.primary
+                        TimerState.PAUSED -> dim
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
             }
 
-            Text(
-                formatDuration(remaining),
-                style = MaterialTheme.typography.displayMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                color = if (t.state == TimerState.FINISHED) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(vertical = 8.dp),
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp).height(3.dp),
             )
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.size(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (t.state) {
-                    TimerState.RUNNING -> FilledTonalButton(onClick = onPause) { Text("Pauza") }
-                    TimerState.PAUSED -> Button(onClick = onStart) { Text("Wznów") }
-                    else -> Button(onClick = onStart) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text("Start")
-                    }
+            // Przyciski w jednym wierszu
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (t.state == TimerState.RUNNING) {
+                    SmallTonalButton(AppIcons.Pause, "Pauza", onPause)
+                } else {
+                    SmallTonalButton(Icons.Default.PlayArrow, if (t.state == TimerState.PAUSED) "Wznów" else "Start", onStart)
                 }
-                OutlinedButton(onClick = onReset, enabled = t.state != TimerState.IDLE) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("Reset")
-                }
+                SmallIconButton(Icons.Default.Refresh, "Reset", onReset, enabled = t.state != TimerState.IDLE)
+                Spacer(Modifier.weight(1f))
+                SmallToggle(
+                    checked = t.sound, onChange = onSound,
+                    on = AppIcons.VolumeUp, off = AppIcons.VolumeOff,
+                    description = if (t.sound) "Dźwięk włączony" else "Dźwięk wyłączony",
+                )
+                SmallToggle(
+                    checked = t.popup, onChange = onPopup,
+                    on = AppIcons.Message, off = AppIcons.MessageOff,
+                    description = if (t.popup) "Okienko włączone" else "Okienko wyłączone",
+                )
+                SmallIconButton(Icons.Default.Edit, "Edytuj", onEdit)
+                SmallIconButton(Icons.Default.Delete, "Usuń", onDelete)
             }
         }
     }
 }
 
+@Composable
+private fun SmallTonalButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(icon, contentDescription = description, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SmallIconButton(icon: ImageVector, description: String, onClick: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
+        Icon(icon, contentDescription = description, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SmallToggle(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    on: ImageVector,
+    off: ImageVector,
+    description: String,
+) {
+    IconToggleButton(checked = checked, onCheckedChange = onChange, modifier = Modifier.size(36.dp)) {
+        Icon(
+            if (checked) on else off,
+            contentDescription = description,
+            modifier = Modifier.size(20.dp),
+            tint = if (checked) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        )
+    }
+}
+
 data class TimerDialogResult(
-    val name: String,
-    val intervalMs: Long,
-    val repeating: Boolean,
+    val settings: TimerSettings,
     val applyNow: Boolean,
     val startNow: Boolean,
 )
@@ -283,13 +341,17 @@ private fun TimerDialog(
     onDismiss: () -> Unit,
     onSave: (TimerDialogResult) -> Unit,
 ) {
-    val startMs = initial?.let { it.pendingIntervalMs ?: it.intervalMs } ?: 5 * 60_000L
+    val ctx = LocalContext.current
+    val startMs = remember { initial?.let { it.pendingIntervalMs ?: it.intervalMs } ?: (5 * 60_000L) }
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var message by remember { mutableStateOf(initial?.message ?: "") }
     var h by remember { mutableStateOf((startMs / 3_600_000).toString()) }
     var m by remember { mutableStateOf(((startMs / 60_000) % 60).toString()) }
     var s by remember { mutableStateOf(((startMs / 1000) % 60).toString()) }
     var repeating by remember { mutableStateOf(initial?.repeating ?: false) }
+    var sound by remember { mutableStateOf(initial?.sound ?: true) }
+    var popup by remember { mutableStateOf(initial?.popup ?: true) }
     var applyNow by remember { mutableStateOf(true) }
     var startNow by remember { mutableStateOf(true) }
 
@@ -305,7 +367,7 @@ private fun TimerDialog(
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(
                     value = name,
@@ -333,17 +395,7 @@ private fun TimerDialog(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Wielorazowy")
-                        Text(
-                            "Po upływie czasu odlicza od nowa",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = repeating, onCheckedChange = { repeating = it })
-                }
+                SwitchRow("Wielorazowy", "Po upływie czasu odlicza od nowa", repeating) { repeating = it }
 
                 if (active && intervalChanged) {
                     if (repeating) {
@@ -359,6 +411,37 @@ private fun TimerDialog(
                     }
                 }
 
+                Text("Po upływie czasu", style = MaterialTheme.typography.labelLarge)
+                SwitchRow("Dźwięk", "Odtwórz dźwięk alarmu i wibruj", sound) { sound = it }
+                SwitchRow("Okienko z wiadomością", "Pokaż okienko na ekranie", popup) { popup = it }
+
+                if (popup) {
+                    OutlinedTextField(
+                        value = message,
+                        onValueChange = { message = it },
+                        label = { Text("Wiadomość (opcjonalnie)") },
+                        placeholder = { Text("np. Wyjmij ciasto z piekarnika") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                    )
+                    if (!Settings.canDrawOverlays(ctx)) {
+                        Column {
+                            Text(
+                                "Gdy używasz innej aplikacji, Android pokaże wiadomość jako baner. " +
+                                    "Żeby zawsze było to okienko, zezwól na wyświetlanie nad innymi aplikacjami.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = {
+                                ctx.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                                        .setData(Uri.parse("package:${ctx.packageName}")),
+                                )
+                            }) { Text("Ustawienia") }
+                        }
+                    }
+                }
+
                 if (initial == null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = startNow, onCheckedChange = { startNow = it })
@@ -371,12 +454,33 @@ private fun TimerDialog(
             TextButton(
                 enabled = total > 0,
                 onClick = {
-                    onSave(TimerDialogResult(name, total, repeating, applyNow || !repeating, startNow))
+                    onSave(
+                        TimerDialogResult(
+                            settings = TimerSettings(name, message, total, repeating, sound, popup),
+                            applyNow = applyNow || !repeating,
+                            startNow = startNow,
+                        ),
+                    )
                 },
             ) { Text("Zapisz") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 @Composable

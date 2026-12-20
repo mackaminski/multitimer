@@ -61,12 +61,27 @@ object TimerRepository {
 
     // ---------------------------------------------------------------- akcje
 
-    fun add(name: String, intervalMs: Long, repeating: Boolean, startNow: Boolean) {
+    fun add(s: TimerSettings, startNow: Boolean) {
         val id = prefs.getLong(KEY_NEXT_ID, 1L)
         prefs.edit().putLong(KEY_NEXT_ID, id + 1).apply()
-        save(_timers.value + TimerItem(id, name.trim(), intervalMs, repeating))
+        val t = TimerItem(
+            id = id,
+            name = s.name.trim(),
+            intervalMs = s.intervalMs,
+            repeating = s.repeating,
+            sound = s.sound,
+            popup = s.popup,
+            message = s.message.trim(),
+        )
+        save(_timers.value + t)
         if (startNow) start(id)
     }
+
+    fun setSound(id: Long, on: Boolean) = update(id) { it.copy(sound = on) }
+
+    fun setPopup(id: Long, on: Boolean) = update(id) { it.copy(popup = on) }
+
+    fun find(id: Long): TimerItem? = _timers.value.find { it.id == id }
 
     /** Start od zera (IDLE/FINISHED) albo wznowienie po pauzie. */
     fun start(id: Long) = update(id) { t ->
@@ -110,9 +125,17 @@ object TimerRepository {
      *                 false -> bieżący cykl kończy się po staremu, nowy odstęp od następnego cyklu
      *                          (tylko dla timerów wielorazowych)
      */
-    fun edit(id: Long, name: String, newIntervalMs: Long, repeating: Boolean, applyNow: Boolean) =
+    fun edit(id: Long, s: TimerSettings, applyNow: Boolean) =
         update(id) { t ->
-            val base = t.copy(name = name.trim(), repeating = repeating)
+            val newIntervalMs = s.intervalMs
+            val repeating = s.repeating
+            val base = t.copy(
+                name = s.name.trim(),
+                message = s.message.trim(),
+                repeating = repeating,
+                sound = s.sound,
+                popup = s.popup,
+            )
             val n = now()
             when {
                 !t.isActive -> base.copy(

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schematyczny stoper -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
+        <!-- wycinek "upłyniętego" czasu -->
+        <path
+            android:fillAlpha="0.4"
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,58 L54,40 A18,18 0 0,1 69.59,49 Z" />
+        <!-- tarcza -->
+        <path
+            android:pathData="M32,58 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"
+            android:strokeWidth="5"
+            android:strokeColor="#FFFFFF" />
+        <!-- przycisk na górze -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M48,27 h12 v5 h-12 z M52,32 h4 v3 h-4 z" />
+        <!-- przycisk boczny -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M75.6,39.93 L72.07,36.39 L68.53,39.93 L72.07,43.47 Z" />
+        <!-- podziałka -->
+        <path
+            android:pathData="M54,73 L54,76 M36,58 L39,58 M69,58 L72,58"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.5" />
+        <!-- wskazówka -->
+        <path
+            android:pathData="M54,58 L68.72,49.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="4" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M51,58 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    </group>
+</vector>

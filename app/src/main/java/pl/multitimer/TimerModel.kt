@@ -15,12 +15,18 @@ enum class TimerState { IDLE, RUNNING, PAUSED, FINISHED }
  * @param remainingMs       (PAUSED) ile zostało do końca cyklu
  * @param pendingIntervalMs nowy odstęp, który wejdzie w życie od następnego cyklu
  * @param firedCount        ile razy timer już "zadzwonił"
+ * @param sound             odtwarzaj dźwięk po upływie czasu
+ * @param popup             pokaż okienko z wiadomością po upływie czasu
+ * @param message           opcjonalna treść wiadomości w okienku/powiadomieniu
  */
 data class TimerItem(
     val id: Long,
     val name: String,
     val intervalMs: Long,
     val repeating: Boolean,
+    val sound: Boolean = true,
+    val popup: Boolean = true,
+    val message: String = "",
     val state: TimerState = TimerState.IDLE,
     val cycleStartAt: Long = 0L,
     val endAt: Long = 0L,
@@ -44,6 +50,9 @@ data class TimerItem(
         put("name", name)
         put("interval", intervalMs)
         put("repeating", repeating)
+        put("sound", sound)
+        put("popup", popup)
+        put("message", message)
         put("state", state.name)
         put("cycleStart", cycleStartAt)
         put("endAt", endAt)
@@ -58,6 +67,9 @@ data class TimerItem(
             name = o.optString("name", ""),
             intervalMs = o.getLong("interval"),
             repeating = o.optBoolean("repeating", false),
+            sound = o.optBoolean("sound", true),
+            popup = o.optBoolean("popup", true),
+            message = o.optString("message", ""),
             state = runCatching { TimerState.valueOf(o.getString("state")) }.getOrDefault(TimerState.IDLE),
             cycleStartAt = o.optLong("cycleStart", 0L),
             endAt = o.optLong("endAt", 0L),
@@ -67,6 +79,16 @@ data class TimerItem(
         )
     }
 }
+
+/** Ustawienia edytowane w okienku dodawania/edycji timera. */
+data class TimerSettings(
+    val name: String,
+    val message: String,
+    val intervalMs: Long,
+    val repeating: Boolean,
+    val sound: Boolean,
+    val popup: Boolean,
+)
 
 /** 65_000 -> "01:05", 3_725_000 -> "1:02:05" (sekundy zaokrąglane w górę). */
 fun formatDuration(ms: Long): String {
