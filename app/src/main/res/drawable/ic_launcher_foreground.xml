@@ -8,8 +8,8 @@
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:scaleX="1.12"
-        android:scaleY="1.12">
+        android:scaleX="0.95"
+        android:scaleY="0.95">
         <!-- wycinek "upłyniętego" czasu -->
         <path
             android:fillAlpha="0.4"

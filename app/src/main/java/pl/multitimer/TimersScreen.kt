@@ -268,6 +268,8 @@ private fun TimerCard(
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp).height(3.dp),
+                gapSize = 0.dp,              // bez przerwy między wypełnioną a pustą częścią
+                drawStopIndicator = {},      // bez kropki na prawym końcu
             )
 
             // Przyciski w jednym wierszu
