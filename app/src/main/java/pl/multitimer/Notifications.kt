@@ -90,6 +90,7 @@ object Notifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(messageText(t)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)   // pełna treść na ekranie blokady
             .setAutoCancel(true)
             .setContentIntent(tap)
         if (t.sound) {

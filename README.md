@@ -15,6 +15,7 @@ Aplikacja na Androida do prowadzenia kilku timerów jednocześnie.
   - Gdy używasz innej aplikacji, Android pokazuje wiadomość jako baner na górze ekranu. Jeśli zezwolisz na „wyświetlanie nad innymi aplikacjami”, zamiast banera zawsze pojawi się okienko.
   - Dźwięk gra na kanale **alarmu** (jak w aplikacji Zegar), więc słychać go także w trybie wibracji lub ciszy. Jego głośność ustawiasz suwakiem „Alarm” w głośności telefonu. Gra w pętli do 30 s. Wyciszają go: zamknięcie okienka, przycisk „Wycisz”, odsunięcie powiadomienia albo otwarcie aplikacji.
 - Odliczanie działa **w tle i przy zamkniętej aplikacji**: zajmuje się tym `AlarmManager.setAlarmClock`, który działa też w trybie Doze. Po upływie czasu przychodzi powiadomienie z dźwiękiem alarmu i wibracją.
+- Powiadomienia pokazują się na **ekranie blokady** z pełną treścią (nazwa timera i wiadomość). Przycisk „Wycisz” działa bez odblokowywania telefonu.
 - Timery przetrwają restart telefonu, bo alarmy są ustawiane ponownie po uruchomieniu systemu.
 
 ## Pobranie APK (bez Android Studio)

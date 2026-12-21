@@ -67,6 +67,7 @@ class AlarmSoundService : Service() {
             .setContentTitle("Dzwoni: $name")
             .setContentText("Dotknij „Wycisz”, aby wyłączyć dźwięk")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)   // pełna treść na ekranie blokady
             .setOngoing(true)
             .setSilent(true)
             .addAction(0, "Wycisz", stopPendingIntent(this, ALL))
